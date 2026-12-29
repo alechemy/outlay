@@ -2061,10 +2061,6 @@ export function solveLayout(
       }
 
       // Phase 5.5b: Compute per-line cross sizes and align-content
-      const containerCrossSize = isRow
-        ? parentModel.contentHeight
-        : parentModel.contentWidth;
-
       const lineLayouts: LineLayout[] = [];
       for (const line of lines) {
         let maxOuterCross = 0;
@@ -2126,7 +2122,8 @@ export function solveLayout(
         });
       }
 
-      // For auto cross-size containers: set container's cross-size from line content
+      // Recomputing an auto cross size from the lines must preserve the
+      // container's own min/max constraints before aligning those lines.
       const crossDimName: "width" | "height" = isRow ? "height" : "width";
       const crossResolvedByParent =
         parentResolvedDims.get(node.id)?.has(crossDimName) ?? false;
@@ -2138,16 +2135,28 @@ export function solveLayout(
         const totalLineCross =
           lineLayouts.reduce((s, l) => s + l.crossSize, 0) +
           crossGap * Math.max(0, lineLayouts.length - 1);
+        const crossPB = isRow
+          ? parentModel.paddingTop +
+            parentModel.paddingBottom +
+            parentModel.borderTop +
+            parentModel.borderBottom
+          : parentModel.paddingLeft +
+            parentModel.paddingRight +
+            parentModel.borderLeft +
+            parentModel.borderRight;
+        const usedCross = clampCrossContent(node, totalLineCross, crossPB, isRow);
         if (isRow) {
-          parentModel.contentHeight = totalLineCross;
+          parentModel.contentHeight = usedCross;
         } else {
-          parentModel.contentWidth = totalLineCross;
+          parentModel.contentWidth = usedCross;
         }
       }
 
       // Single-line nowrap: line cross size = container cross size (spec 9.4 step 8)
-      const crossIsDefinite = !hasCrossAuto || crossResolvedByParent;
-      if (!wrap && lineLayouts.length === 1 && crossIsDefinite) {
+      const containerCrossSize = isRow
+        ? parentModel.contentHeight
+        : parentModel.contentWidth;
+      if (!wrap && lineLayouts.length === 1) {
         lineLayouts[0].crossSize = containerCrossSize;
       }
 

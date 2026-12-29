@@ -128,6 +128,61 @@ function assert(cond: boolean, label: string) {
   assert(boxes.get("leaf")!.baseline === 40, "empty leaf baseline is border-box height");
 }
 
+// An auto-sized nested flex container must retain its cross-axis constraints
+// when laying out its own lines. Its children align within the used size.
+{
+  const icon: LayoutNode = { width: 26, height: 26 };
+  const item: LayoutNode = {
+    minHeight: 66,
+    padding: { top: 10, bottom: 13 },
+    border: 3,
+    alignItems: "center",
+    children: [icon],
+  };
+  const row: LayoutNode = {
+    width: 300,
+    height: 100,
+    alignItems: "center",
+    children: [item],
+  };
+  const { nodes } = solveLayout(row);
+  assert(nodes.get(item)!.borderBoxHeight === 66, "nested row retains min-height");
+  assert(nodes.get(item)!.y === 17, "parent centers the constrained border box");
+  assert(nodes.get(icon)!.y === 35.5, "icon centers in the constrained content box");
+
+  icon.height = 48;
+  assert(
+    solveLayout(row).nodes.get(item)!.borderBoxHeight === 77,
+    "content can grow past min-height",
+  );
+  item.maxHeight = 72;
+  assert(
+    solveLayout(row).nodes.get(item)!.borderBoxHeight === 72,
+    "nested row retains max-height",
+  );
+}
+
+// A wrapping column aligns its lines within the final auto width.
+{
+  const first: LayoutNode = { width: 10, height: 50 };
+  const second: LayoutNode = { width: 10, height: 50 };
+  const column: LayoutNode = {
+    flexDirection: "column",
+    flexWrap: "wrap",
+    height: 50,
+    minWidth: 80,
+    gap: 4,
+    alignContent: "center",
+    children: [first, second],
+  };
+  const { nodes } = solveLayout(column);
+  assert(nodes.get(column)!.borderBoxWidth === 80, "wrapped column retains min-width");
+  assert(
+    nodes.get(first)!.x === 28 && nodes.get(second)!.x === 42,
+    "align-content centers both lines and their gap",
+  );
+}
+
 // gridLayouts: trace records per-container track sizing
 {
   const tree: LayoutNode = {
